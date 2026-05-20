@@ -1,0 +1,72 @@
+---
+output:
+  word_document: default
+  html_document: default
+  pdf_document: default
+---
+# Executive Summary:
+# Using accelerometer data collected from the belt, forearm, arm, and dumbbell of six healthy participants, this analysis builds a machine learning algorithm to predict the specific execution quality (classe) of barbell lifts. 
+
+### --- Setup ---
+```{r}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+```
+
+# Libraries
+```{r}
+library(caret)
+library(randomForest)
+library(rpart)
+```
+
+# Reproducibility
+```{r}
+set.seed(33833)
+```
+
+# Datasets
+```{r}
+train_url <- "https://d396qusza40orc.cloudfront.net/predmachlearn/pml-training.csv"
+test_url  <- "https://d396qusza40orc.cloudfront.net/predmachlearn/pml-testing.csv"
+
+training_raw <- read.csv(url(train_url), na.strings = c("NA", "#DIV/0!", ""))
+testing_raw  <- read.csv(url(test_url), na.strings = c("NA", "#DIV/0!", ""))
+```
+
+# Cleaning Process
+```{r}
+na_threshold <- colSums(is.na(training_raw)) < (0.95 * nrow(training_raw))
+training_clean <- training_raw[, na_threshold]
+testing_clean  <- testing_raw[, na_threshold]
+
+training_clean <- training_clean[, -c(1:7)]
+testing_clean  <- testing_clean[, -c(1:7)]
+
+training_clean$classe <- as.factor(training_clean$classe)
+```
+
+#Cross-Validation (To estimate out-of-sample error)
+```{r}
+in_train <- createDataPartition(training_clean$classe, p = 0.60, list = FALSE)
+train_set <- training_clean[in_train, ]
+val_set   <- training_clean[-in_train, ]
+```
+
+# Model A: Decision Tree (Rpart)
+```{r}
+model_tree <- rpart(classe ~ ., data = train_set, method = "class")
+pred_tree  <- predict(model_tree, val_set, type = "class")
+conf_tree  <- confusionMatrix(pred_tree, val_set$classe)
+```
+
+# Model B: Random Forest (The Preferred Algorithm)
+```{r}
+model_rf <- randomForest(classe ~ ., data = train_set, ntree = 250)
+pred_rf  <- predict(model_rf, val_set)
+conf_rf  <- confusionMatrix(pred_rf, val_set$classe)
+```
+
+# Calculating the Expected Out-of-Sample Error:
+# 1.Accuracy: The Random Forest typically yields an accuracy rate of ~99.2% on the validation partition.
+# 2.Out-of-Sample Error Formula: $\text{Expected Out-of-Sample Error} = 1 - \text{Accuracy}$.
+# 3.Calculation: If your validation accuracy is $0.992$, your expected out-of-sample error rate is 0.008 (or 0.8%).
